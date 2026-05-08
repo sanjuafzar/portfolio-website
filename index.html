@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>My Smart Crypto Portfolio</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 40px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1,
+        h3 {
+            text-align: center;
+            color: #333;
+        }
+        
+        .form-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .form-group input {
+            padding: 10px;
+            flex: 1;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        
+        .form-group button {
+            padding: 10px 20px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        
+        .asset-list {
+            margin-top: 20px;
+        }
+        
+        .asset-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #fafafa;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .asset-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .asset-info img {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+        }
+        
+        .live-btc {
+            text-align: right;
+            margin-top: 10px;
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        .btn-edit,
+        .btn-del {
+            background-color: #ffc107;
+            border: none;
+            color: black;
+            padding: 6px 10px;
+            margin: 0 2px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        
+        .btn-del {
+            background-color: #dc3545;
+            color: white;
+        }
+        
+        @media (max-width: 600px) {
+            .form-group {
+                flex-direction: column;
+            }
+            .asset-card {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>📊 My Smart Crypto Portfolio</h1>
+        <h3 id="btcPrice">Live BTC Price: Loading...</h3>
+
+        <div class="form-group">
+            <input type="text" id="assetName" placeholder="Asset Name (e.g., Ethereum)">
+            <input type="text" id="assetSymbol" placeholder="Symbol (e.g., ETH)">
+            <input type="number" id="assetAmount" placeholder="How many you own">
+            <input type="url" id="assetImage" placeholder="Image URL (optional)">
+            <button id="addAssetBtn">Add Asset</button>
+        </div>
+
+        <div class="asset-list" id="assetList"></div>
+    </div>
+
+    <script>
+        let portfolio = JSON.parse(localStorage.getItem("portfolio")) || [];
+
+        function savePortfolio() {
+            localStorage.setItem("portfolio", JSON.stringify(portfolio));
+        }
+
+        function fetchBTCPrice() {
+            $.get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd", function(data) {
+                const price = data.bitcoin.usd;
+                $("#btcPrice").text("Live BTC Price: $" + price.toLocaleString());
+            });
+        }
+
+        function fetchPricesAndRender() {
+            if (portfolio.length === 0) {
+                $("#assetList").html("<p>No assets yet.</p>");
+                return;
+            }
+
+            const ids = portfolio.map(a => a.symbol.toLowerCase()).join(",");
+            $.get(`https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=${ids}`, function(data) {
+                portfolio.forEach(asset => {
+                    const priceData = data[asset.symbol.toLowerCase()];
+                    asset.price = priceData ? priceData.usd : 0;
+                });
+                renderPortfolio();
+            });
+        }
+
+        function renderPortfolio() {
+            const list = $("#assetList");
+            list.empty();
+
+            portfolio.forEach((asset, index) => {
+                const value = (asset.amount * asset.price).toFixed(2);
+                const html = `
+        <div class="asset-card">
+          <div class="asset-info">
+            <img src="${asset.image}" alt="${asset.symbol}">
+            <div>
+              <strong>${asset.name} (${asset.symbol})</strong><br>
+              Holdings: ${asset.amount}<br>
+              Price: $${asset.price.toFixed(2)}<br>
+              Value: $${value}
+            </div>
+          </div>
+          <div>
+            <button class="btn-edit" onclick="editAsset(${index})">✏️ Edit</button>
+            <button class="btn-del" onclick="removeAsset(${index})">🗑️ Delete</button>
+          </div>
+        </div>
+      `;
+                list.append(html);
+            });
+
+            savePortfolio();
+        }
+
+        function removeAsset(index) {
+            if (confirm("Are you sure you want to remove this asset?")) {
+                portfolio.splice(index, 1);
+                fetchPricesAndRender();
+            }
+        }
+
+        function editAsset(index) {
+            const asset = portfolio[index];
+            $("#assetName").val(asset.name);
+            $("#assetSymbol").val(asset.symbol);
+            $("#assetAmount").val(asset.amount);
+            $("#assetImage").val(asset.image);
+            $("#addAssetBtn").text("Update Asset").data("editIndex", index);
+        }
+
+        $("#addAssetBtn").click(function() {
+            const name = $("#assetName").val().trim();
+            const symbol = $("#assetSymbol").val().trim().toLowerCase();
+            const amount = parseFloat($("#assetAmount").val());
+            const image = $("#assetImage").val().trim() || "https://via.placeholder.com/40";
+
+            if (!name || !symbol || isNaN(amount) || amount <= 0) {
+                alert("Please enter valid details.");
+                return;
+            }
+
+            const editIndex = $(this).data("editIndex");
+            if (editIndex !== undefined) {
+                portfolio[editIndex] = {
+                    name,
+                    symbol,
+                    amount,
+                    image
+                };
+                $(this).removeData("editIndex").text("Add Asset");
+            } else {
+                portfolio.push({
+                    name,
+                    symbol,
+                    amount,
+                    image
+                });
+            }
+
+            $("#assetName").val("");
+            $("#assetSymbol").val("");
+            $("#assetAmount").val("");
+            $("#assetImage").val("");
+            fetchPricesAndRender();
+        });
+
+        fetchBTCPrice();
+        fetchPricesAndRender();
+        setInterval(fetchBTCPrice, 15000); // refresh BTC every 15s
+    </script>
+
+</body>
+
+</html>
